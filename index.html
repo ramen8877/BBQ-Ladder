@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BBQ Committee Leaderboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f0c29, #1a1a3e, #24243e);
+      font-family: 'Syne', sans-serif;
+      color: #fff;
+      padding-bottom: 60px;
+    }
+
+    header {
+      background: linear-gradient(90deg, #ff6b00, #ff4500);
+      padding: 28px 40px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 4px 40px rgba(255,107,0,0.4);
+    }
+    header .emoji { font-size: 42px; }
+    header .title { font-size: 28px; font-weight: 900; letter-spacing: -0.5px; line-height: 1; }
+    header .subtitle { font-size: 13px; font-weight: 700; opacity: 0.85; letter-spacing: 3px; margin-top: 2px; }
+
+    .sync-indicator {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.9;
+    }
+    .sync-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #fff;
+      animation: pulse 2s infinite;
+    }
+    .sync-dot.offline { background: #fca5a5; animation: none; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 0 24px; }
+
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      margin: 28px 0 24px;
+      flex-wrap: wrap;
+    }
+    .stat-card {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 12px 20px;
+      flex: 1;
+      min-width: 160px;
+    }
+    .stat-card.highlight {
+      background: rgba(255,107,0,0.15);
+      border-color: rgba(255,107,0,0.4);
+    }
+    .stat-label { font-size: 11px; letter-spacing: 2px; opacity: 0.7; margin-bottom: 4px; }
+    .stat-value { font-weight: 800; font-size: 26px; }
+    .stat-sub { color: #ff6b00; font-weight: 700; font-size: 14px; }
+
+    .chart-wrap {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 24px 16px 16px;
+      margin-bottom: 28px;
+    }
+    canvas { width: 100% !important; }
+
+    .cards-label {
+      font-size: 11px;
+      letter-spacing: 2px;
+      opacity: 0.5;
+      margin-bottom: 14px;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 10px;
+    }
+
+    .member-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: transform 0.15s ease;
+    }
+    .member-card.top {
+      background: linear-gradient(135deg, rgba(255,107,0,0.2), rgba(255,69,0,0.1));
+      border-color: rgba(255,107,0,0.5);
+    }
+    .member-card.zero { border-color: rgba(255,255,255,0.06); }
+    .member-card.bottom5 {
+      background: rgba(220,38,38,0.1);
+      border-color: rgba(220,38,38,0.35);
+    }
+    .member-card.bump { transform: scale(1.03); }
+
+    .card-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+    }
+    .rank-badge {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 900;
+    }
+    .rank-badge.fire { background: linear-gradient(135deg, #ff6b00, #ffbe00); color: #fff; }
+    .rank-badge.orange { background: linear-gradient(135deg, #ff6b00, #ffbe00); color: #fff; }
+    .rank-badge.grey { background: rgba(148,163,184,0.2); color: #94a3b8; }
+    .rank-badge.red { background: rgba(220,38,38,0.3); color: #f87171; }
+
+    .member-name {
+      font-weight: 700; font-size: 13px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .member-name.faded { color: rgba(255,255,255,0.45); }
+    .member-count-label { font-size: 11px; font-weight: 600; }
+    .member-count-label.orange { color: #ff8c00; }
+    .member-count-label.faded { color: rgba(255,255,255,0.25); }
+    .member-count-label.red { color: #f87171; }
+
+    .card-controls {
+      display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    }
+    .btn-minus, .btn-plus {
+      width: 28px; height: 28px; border-radius: 6px;
+      border: none; cursor: pointer;
+      font-size: 18px; font-weight: 700; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.1s;
+    }
+    .btn-minus {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: rgba(255,255,255,0.5);
+    }
+    .btn-plus {
+      background: linear-gradient(135deg, #ff6b00, #ff4500);
+      color: #fff;
+      box-shadow: 0 2px 12px rgba(255,107,0,0.4);
+    }
+    .btn-minus:hover { opacity: 0.7; }
+    .btn-plus:hover { opacity: 0.85; }
+    .count-num {
+      min-width: 28px; text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700; font-size: 16px;
+    }
+    .count-num.faded { color: rgba(255,255,255,0.2); }
+
+    .loading {
+      display: flex; align-items: center; justify-content: center;
+      height: 200px; font-size: 16px; opacity: 0.5; gap: 12px;
+    }
+    .spinner {
+      width: 24px; height: 24px;
+      border: 3px solid rgba(255,107,0,0.3);
+      border-top-color: #ff6b00;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="emoji">🔥</span>
+  <div>
+    <div class="title">BBQ COMMITTEE</div>
+    <div class="subtitle">CONTRIBUTION LEADERBOARD</div>
+  </div>
+  <div class="sync-indicator" id="syncIndicator">
+    <div class="sync-dot" id="syncDot"></div>
+    <span id="syncText">Connecting...</span>
+  </div>
+</header>
+
+<div class="container">
+  <div id="loadingState" class="loading">
+    <div class="spinner"></div>
+    <span>Loading data...</span>
+  </div>
+  <div id="mainContent" style="display:none">
+    <div class="stats-row" id="statsRow"></div>
+    <div class="chart-wrap"><canvas id="myChart" height="220"></canvas></div>
+    <div class="cards-label">CLICK + TO LOG A CONTRIBUTION</div>
+    <div class="cards-grid" id="cardsGrid"></div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+  import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyB8XM9Q3wwjRJMZGbNvSXNF43BawCFBQhQ",
+    authDomain: "bbq-ladder.firebaseapp.com",
+    projectId: "bbq-ladder",
+    databaseURL: "https://bbq-ladder-default-rtdb.firebaseio.com",
+    storageBucket: "bbq-ladder.firebasestorage.app",
+    messagingSenderId: "197578597706",
+    appId: "1:197578597706:web:da639c0b366c665d508db3"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  const MEMBERS = [
+    "Jaslene Loke","Zoe Holbrook","Kiara Suraweera","Ruby Danopoulos",
+    "Molly Peake","Aanya Rathi","Audrey Pritchard","Vivienne Hao",
+    "Sienna Cinar","Jarod Adams","Julian Van Bergen","Hue Fithie",
+    "Michael Matassa","Mukhjot Bedi","Soham Deb","Andy Wu",
+    "Houben Gui","Cameron Gerreyn"
+  ];
+
+  const ORANGE = "#ff6b00";
+  const RED = "#ef4444";
+  const GREY = "rgba(148,163,184,0.4)";
+
+  let counts = Object.fromEntries(MEMBERS.map(m => [m, 0]));
+  let chartInstance = null;
+
+  // Sync indicator
+  function setSync(online) {
+    document.getElementById("syncDot").className = "sync-dot" + (online ? "" : " offline");
+    document.getElementById("syncText").textContent = online ? "Live" : "Offline";
+  }
+
+  // Listen for real-time updates
+  const countsRef = ref(db, "counts");
+  onValue(countsRef, (snapshot) => {
+    const data = snapshot.val() || {};
+    MEMBERS.forEach(m => { counts[m] = data[m] || 0; });
+    document.getElementById("loadingState").style.display = "none";
+    document.getElementById("mainContent").style.display = "block";
+    setSync(true);
+    render();
+  }, (error) => {
+    setSync(false);
+  });
+
+  // Change count via Firebase transaction (safe for concurrent users)
+  window.change = async function(name, delta) {
+    const memberRef = ref(db, `counts/${name}`);
+    await runTransaction(memberRef, (current) => {
+      return Math.max(0, (current || 0) + delta);
+    });
+    // Bump animation
+    if (delta > 0) {
+      const card = document.getElementById(`card-${name.replace(/\s/g, "-")}`);
+      if (card) {
+        card.classList.add("bump");
+        setTimeout(() => card.classList.remove("bump"), 300);
+      }
+    }
+  };
+
+  function getSorted() {
+    return [...MEMBERS]
+      .map(name => ({ name, count: counts[name] || 0 }))
+      .sort((a, b) => b.count - a.count || MEMBERS.indexOf(a.name) - MEMBERS.indexOf(b.name));
+  }
+
+  function render() {
+    const sorted = getSorted();
+    updateChart(sorted);
+    updateStats(sorted);
+    updateCards(sorted);
+  }
+
+  function updateChart(sorted) {
+    const labels = sorted.map(s => s.name.split(" ")[0]);
+    const data = sorted.map(s => s.count);
+    const colors = sorted.map((s, i) => {
+      if (s.count === 0) return GREY;
+      if (i >= sorted.length - 5) return RED;
+      return ORANGE;
+    });
+
+    if (!chartInstance) {
+      const ctx = document.getElementById("myChart").getContext("2d");
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{ data, backgroundColor: colors, borderRadius: 6, borderSkipped: false }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: { label: ctx => ` ${ctx.raw} contribution${ctx.raw !== 1 ? "s" : ""}` },
+              bodyFont: { family: "Syne", weight: "bold" },
+              titleFont: { family: "Syne", weight: "bold" },
+              backgroundColor: "#1a1a2e",
+              borderColor: "#ff6b00",
+              borderWidth: 1
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: "rgba(255,255,255,0.55)", font: { family: "Syne", size: 10 }, maxRotation: 40, minRotation: 40 },
+              grid: { display: false }, border: { display: false }
+            },
+            y: {
+              ticks: { color: "rgba(255,255,255,0.35)", font: { family: "Syne", size: 10 }, stepSize: 1 },
+              grid: { color: "rgba(255,255,255,0.06)" },
+              border: { display: false },
+              beginAtZero: true
+            }
+          }
+        }
+      });
+    } else {
+      chartInstance.data.labels = labels;
+      chartInstance.data.datasets[0].data = data;
+      chartInstance.data.datasets[0].backgroundColor = colors;
+      chartInstance.update();
+    }
+  }
+
+  function updateStats(sorted) {
+    const topDog = sorted[0]?.count > 0 ? sorted[0] : null;
+    const notYet = sorted.filter(s => s.count === 0).length;
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    let html = "";
+    if (topDog) {
+      html += `<div class="stat-card highlight">
+        <div class="stat-label">🏆 TOP CONTRIBUTOR</div>
+        <div class="stat-value" style="font-size:18px">${topDog.name}</div>
+        <div class="stat-sub">${topDog.count} contribution${topDog.count !== 1 ? "s" : ""}</div>
+      </div>`;
+    }
+    html += `<div class="stat-card">
+      <div class="stat-label">📊 TOTAL CONTRIBUTIONS</div>
+      <div class="stat-value">${total}</div>
+    </div>`;
+    if (notYet > 0) {
+      html += `<div class="stat-card">
+        <div class="stat-label">😴 YET TO HELP</div>
+        <div class="stat-value">${notYet}</div>
+      </div>`;
+    }
+    document.getElementById("statsRow").innerHTML = html;
+  }
+
+  function updateCards(sorted) {
+    const grid = document.getElementById("cardsGrid");
+    const total = sorted.length;
+    grid.innerHTML = "";
+    sorted.forEach((member, index) => {
+      const isTop = index === 0 && member.count > 0;
+      const isBottom5 = index >= total - 5 && member.count > 0;
+      const isZero = member.count === 0;
+
+      let cardClass = "member-card" + (isTop ? " top" : isBottom5 ? " bottom5" : isZero ? " zero" : "");
+      let badgeClass = "rank-badge" + (isTop ? " fire" : isBottom5 ? " red" : isZero ? " grey" : " orange");
+      let labelClass = "member-count-label" + (isZero ? " faded" : isBottom5 ? " red" : " orange");
+      const label = isZero ? "no contributions yet" : `${member.count} contribution${member.count !== 1 ? "s" : ""}`;
+
+      const card = document.createElement("div");
+      card.className = cardClass;
+      card.id = `card-${member.name.replace(/\s/g, "-")}`;
+      card.innerHTML = `
+        <div class="card-left">
+          <div class="${badgeClass}">${isTop ? "🔥" : index + 1}</div>
+          <div style="min-width:0">
+            <div class="member-name${isZero ? " faded" : ""}">${member.name}</div>
+            <div class="${labelClass}">${label}</div>
+          </div>
+        </div>
+        <div class="card-controls">
+          <button class="btn-minus" onclick="change('${member.name}', -1)">−</button>
+          <div class="count-num${isZero ? " faded" : ""}">${member.count}</div>
+          <button class="btn-plus" onclick="change('${member.name}', 1)">+</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+</script>
+</body>
+</html>
